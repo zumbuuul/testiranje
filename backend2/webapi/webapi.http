@@ -1,0 +1,6 @@
+@webapi_HostAddress = http://localhost:3000
+
+GET {{webapi_HostAddress}}/api/potrosaci
+Accept: application/json
+
+###
