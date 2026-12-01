@@ -14,7 +14,7 @@ namespace app.Mappings
 
             Id(x => x.Id)
                 .Column("ID")
-                .GeneratedBy.TriggerIdentity();
+                .GeneratedBy.Identity();
 
             References(x => x.Brojilo)
                 .Column("SERIJSKI_BROJ")

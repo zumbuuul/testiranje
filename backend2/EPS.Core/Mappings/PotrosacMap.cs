@@ -14,7 +14,7 @@ namespace app.Mappings
 
             Id(x => x.Id)
                 .Column("ID")
-                .GeneratedBy.TriggerIdentity();
+                .GeneratedBy.Identity();
 
             Map(x => x.Tip)
                 .Column("TIP")

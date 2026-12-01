@@ -14,18 +14,17 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 var connectionString =
-    builder.Configuration.GetConnectionString("Oracle")
-    ?? Environment.GetEnvironmentVariable("EPS_TRACKER_ORACLE_CONNECTION_STRING")
-    ?? Environment.GetEnvironmentVariable("ORACLE_CONNECTION_STRING");
+    builder.Configuration.GetConnectionString("SupabasePostgres")
+    ?? Environment.GetEnvironmentVariable("SUPABASE_POSTGRES_CONNECTION_STRING");
 
 if (string.IsNullOrWhiteSpace(connectionString))
 {
     throw new InvalidOperationException(
-        "Oracle connection string nije podesen. Dodaj ConnectionStrings:Oracle ili EPS_TRACKER_ORACLE_CONNECTION_STRING.");
+        "Supabase PostgreSQL connection string nije podesen. Dodaj ConnectionStrings:SupabasePostgres ili SUPABASE_POSTGRES_CONNECTION_STRING.");
 }
 
 builder.Services.AddSingleton(_ =>
-    new NHibernateSessionFactoryProvider(new OraclePersistenceOptions(connectionString)));
+    new NHibernateSessionFactoryProvider(new PostgresPersistenceOptions(connectionString)));
 builder.Services.AddScoped<PotrosacService>();
 builder.Services.AddScoped<BrojiloService>();
 builder.Services.AddScoped<MerenjeService>();

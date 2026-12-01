@@ -12,7 +12,7 @@ namespace app.Mappings
 
             Id(x => x.Id)
                 .Column("ID")
-                .GeneratedBy.TriggerIdentity();
+                .GeneratedBy.Identity();
 
             Map(x => x.DatumIVreme)
                 .Column("DATUM_I_VREME")

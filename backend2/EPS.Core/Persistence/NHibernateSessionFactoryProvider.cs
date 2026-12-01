@@ -12,13 +12,13 @@ namespace app.Persistence
         private readonly Lazy<ISessionFactory> sessionFactory;
         private bool disposed;
 
-        public NHibernateSessionFactoryProvider(OraclePersistenceOptions options)
+        public NHibernateSessionFactoryProvider(PostgresPersistenceOptions options)
         {
             Options = options ?? throw new ArgumentNullException(nameof(options));
             sessionFactory = new Lazy<ISessionFactory>(BuildSessionFactory);
         }
 
-        public OraclePersistenceOptions Options { get; }
+        public PostgresPersistenceOptions Options { get; }
 
         public ISession OpenSession()
         {
@@ -49,7 +49,7 @@ namespace app.Persistence
 
         private ISessionFactory BuildSessionFactory()
         {
-            var database = OracleManagedDataClientConfiguration.Oracle10
+            var database = PostgreSQLConfiguration.Standard
                 .ConnectionString(Options.ConnectionString);
 
             if (Options.ShowSql)
@@ -70,15 +70,6 @@ namespace app.Persistence
                     configuration.SetProperty(
                         NHibernate.Cfg.Environment.Dialect,
                         Options.DialectType.AssemblyQualifiedName);
-
-                    if (!string.IsNullOrWhiteSpace(Options.QuerySubstitutions))
-                    {
-                        configuration.SetProperty("query.substitutions", Options.QuerySubstitutions);
-                    }
-
-                    configuration.SetProperty(
-                        "oracle.use_n_prefixed_types_for_unicode",
-                        Options.UseNPrefixedTypesForUnicode ? "true" : "false");
                 })
                 .BuildSessionFactory();
         }
