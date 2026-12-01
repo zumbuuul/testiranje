@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace webapi.Controllers
 {
@@ -49,6 +51,11 @@ namespace webapi.Controllers
             {
                 return Conflict(new { message = ex.Message });
             }
+
+            HttpContext.RequestServices
+                .GetService<ILoggerFactory>()?
+                .CreateLogger("EpsApi")
+                .LogError(ex, "Unhandled API error for {Method} {Path}", Request.Method, Request.Path);
 
             return StatusCode(500, new { message = "Doslo je do greske na serveru." });
         }

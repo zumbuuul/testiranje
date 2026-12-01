@@ -28,6 +28,25 @@ namespace webapi.Controllers
             return Run(() => racunService.VratiRacun(brojRacuna));
         }
 
+        [HttpPost]
+        public async Task<IActionResult> Dodaj([FromBody] RacunSaveDto dto)
+        {
+            if (dto == null)
+            {
+                return BadRequest(new { message = "Telo zahteva je obavezno." });
+            }
+
+            try
+            {
+                var brojRacuna = await racunService.DodajRacun(dto);
+                return CreatedAtAction(nameof(Vrati), new { brojRacuna }, new { brojRacuna });
+            }
+            catch (System.Exception ex)
+            {
+                return HandleError(ex);
+            }
+        }
+
         [HttpPut("{brojRacuna}")]
         public Task<IActionResult> Izmeni(string brojRacuna, [FromBody] RacunSaveDto dto)
         {
