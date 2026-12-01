@@ -319,13 +319,18 @@ namespace app.Services
                     await session.FlushAsync().ConfigureAwait(false);
                     DebugLog("UpisiVezu Flush AFTER");
 
-                    DebugLog("UpisiVezu verify ActiveVezaExists BEFORE");
-                    if (!await ActiveVezaExists(session, potrosacId, normalizedSerijskiBroj).ConfigureAwait(false))
+                    DebugLog("UpisiVezu verify VezaExists BEFORE");
+                    if (!await VezaExists(
+                            session,
+                            potrosacId,
+                            normalizedSerijskiBroj,
+                            resolvedDatumOd,
+                            datumDo).ConfigureAwait(false))
                     {
-                        DebugLog("UpisiVezu verify ActiveVezaExists AFTER result=false");
+                        DebugLog("UpisiVezu verify VezaExists AFTER result=false");
                         throw new InvalidOperationException("Veza nije pronadjena u bazi nakon upisa.");
                     }
-                    DebugLog("UpisiVezu verify ActiveVezaExists AFTER result=true");
+                    DebugLog("UpisiVezu verify VezaExists AFTER result=true");
 
                     DebugLog("UpisiVezu Commit BEFORE");
                     await transaction.CommitAsync().ConfigureAwait(false);
@@ -702,6 +707,41 @@ namespace app.Services
             var exists = Convert.ToInt64(result, CultureInfo.InvariantCulture) > 0;
             DebugLog("ActiveVezaExists AFTER exists=" + exists.ToString(CultureInfo.InvariantCulture));
             return exists;
+        }
+
+        private static async Task<bool> VezaExists(
+            ISession session,
+            long potrosacId,
+            string serijskiBroj,
+            DateTime datumOd,
+            DateTime? datumDo)
+        {
+            var query = datumDo.HasValue
+                ? session.CreateSQLQuery(@"
+                    select count(*)
+                    from POTROSAC_BROJILO_VEZA
+                    where POTROSAC_ID = :potrosacId
+                        and SERIJSKI_BROJ = :serijskiBroj
+                        and DATUM_OD = :datumOd
+                        and DATUM_DO = :datumDo")
+                    .SetDateTime("datumDo", datumDo.Value)
+                : session.CreateSQLQuery(@"
+                    select count(*)
+                    from POTROSAC_BROJILO_VEZA
+                    where POTROSAC_ID = :potrosacId
+                        and SERIJSKI_BROJ = :serijskiBroj
+                        and DATUM_OD = :datumOd
+                        and DATUM_DO is null");
+
+            var result = await query
+                .SetTimeout(SqlCommandTimeoutSeconds)
+                .SetInt64("potrosacId", potrosacId)
+                .SetString("serijskiBroj", serijskiBroj)
+                .SetDateTime("datumOd", datumOd)
+                .UniqueResultAsync()
+                .ConfigureAwait(false);
+
+            return Convert.ToInt64(result, CultureInfo.InvariantCulture) > 0;
         }
 
         private static void ValidateSaveDto(PotrosacSaveDto dto)

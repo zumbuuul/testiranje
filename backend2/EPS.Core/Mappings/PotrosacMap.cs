@@ -14,7 +14,7 @@ namespace app.Mappings
 
             Id(x => x.Id)
                 .Column("ID")
-                .GeneratedBy.Identity();
+                .GeneratedBy.SequenceIdentity("potrosac_id_seq");
 
             Map(x => x.Tip)
                 .Column("TIP")

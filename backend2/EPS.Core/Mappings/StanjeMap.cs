@@ -12,7 +12,7 @@ namespace app.Mappings
 
             Id(x => x.Id)
                 .Column("ID")
-                .GeneratedBy.Identity();
+                .GeneratedBy.SequenceIdentity("stanje_id_seq");
 
             Map(x => x.DatumIVreme)
                 .Column("DATUM_I_VREME")

@@ -12,7 +12,7 @@ namespace app.Mappings
 
             Id(x => x.Id)
                 .Column("ID")
-                .GeneratedBy.Identity();
+                .GeneratedBy.SequenceIdentity("potrosac_brojilo_veza_id_seq");
 
             References(x => x.Potrosac)
                 .Column("POTROSAC_ID")

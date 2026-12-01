@@ -67,8 +67,19 @@ tbody tr:hover { background: #fafcfb; }
 .related-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .related-card { border: 1px solid #e9efeb; border-radius: 8px; background: #fbfdfb; padding: 13px; display: grid; gap: 10px; align-content: start; }
 .related-card h3 { margin: 0; font: 700 12px 'Manrope', sans-serif; }
+.connection-panel { margin-top: 17px; }
+.connection-explainer { color: #5b7066; background: #f4f8f5; border: 1px solid #e5eee8; border-radius: 7px; padding: 11px 13px; font-size: 11px; line-height: 1.6; }
+.connection-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.connection-current { color: #687c72; font-size: 11px; margin: 0; }
+.connection-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
+.connection-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px; border: 1px solid #e8eee9; border-radius: 7px; background: white; }
+.connection-list li strong, .connection-list li small { display: block; }
+.connection-list li strong { font-size: 11px; color: #365346; }
+.connection-list li small, .related-card > small { margin-top: 3px; color: #85958d; font-size: 10px; }
+.button.danger-button { background: #fff0ee; color: #9a443c; }
+.button.danger-button:hover:not(:disabled) { background: #ffe5e1; }
 .result-block { margin: 13px 0 0; padding: 13px; background: #f4f8f5; border-radius: 7px; overflow: auto; color: #385347; font: 11px/1.55 'DM Sans', sans-serif; white-space: pre-wrap; }
 .modal-backdrop { position: fixed; inset: 0; background: #11251f66; display: grid; place-items: center; padding: 20px; z-index: 5; }
 .detail-modal { width: min(620px, 100%); max-height: 85vh; overflow: auto; background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 20px 60px #102d2840; }
-@media (max-width: 1050px) { .content-grid { grid-template-columns: 1fr; } }
+@media (max-width: 1050px) { .content-grid, .connection-grid { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .app-shell { grid-template-columns: 1fr; } .sidebar { min-height: auto; padding: 13px; } .brand { padding: 0 4px 12px; } .sidebar nav { display: flex; overflow-x: auto; padding-bottom: 3px; } .sidebar nav a { white-space: nowrap; padding: 9px; } .nav-label, .sidebar-footer, .brand small { display: none; } .topbar { padding: 0 16px; height: 50px; } .topbar-note { display: none; } .page-content { padding: 22px 14px 35px; } .page-heading { align-items: flex-start; } .form-panel, .table-panel, .related-panel { padding: 14px; } }
