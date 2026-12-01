@@ -73,8 +73,3 @@ export const resources = {
 }
 
 export const navigationItems = Object.entries(resources)
-
-export function getCurrentRoute() {
-  const route = window.location.hash.replace(/^#\/?/, '')
-  return resources[route] ? route : 'potrosaci'
-}

@@ -15,7 +15,7 @@ export default function ResourcePage({ resourceKey, onConnection }) {
   const [values, setValues] = useState(() => makeBlank(resource))
   const [mode, setMode] = useState('create')
   const [selectedId, setSelectedId] = useState(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(true)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [detail, setDetail] = useState(null)
@@ -28,7 +28,18 @@ export default function ResourcePage({ resourceKey, onConnection }) {
     catch (exception) { setError(exception.message); onConnection(false) }
     finally { setBusy(false) }
   }, [resource.api, onConnection])
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    let cancelled = false
+    api(resource.api)
+      .then((result) => {
+        if (!cancelled) { setRows(result ?? []); onConnection(true) }
+      })
+      .catch((exception) => {
+        if (!cancelled) { setError(exception.message); onConnection(false) }
+      })
+      .finally(() => { if (!cancelled) setBusy(false) })
+    return () => { cancelled = true }
+  }, [resource.api, onConnection])
 
   const change = (name, value) => setValues((previous) => ({ ...previous, [name]: value }))
   const fields = resource.fields.filter((field) => {

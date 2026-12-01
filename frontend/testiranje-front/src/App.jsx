@@ -1,27 +1,30 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import './App.css'
 import ResourcePage from './components/ResourcePage'
 import Sidebar from './components/Sidebar'
 import Topbar from './components/Topbar'
-import { getCurrentRoute } from './config/resources'
+import { navigationItems, resources } from './config/resources'
 
 export default function App() {
-  const [page, setPage] = useState(getCurrentRoute)
+  return <HashRouter><AppLayout /></HashRouter>
+}
+
+function AppLayout() {
+  const location = useLocation()
+  const route = location.pathname.replace(/^\//, '')
+  const page = resources[route] ? route : 'potrosaci'
   const [apiOnline, setApiOnline] = useState(false)
   const onConnection = useCallback((value) => setApiOnline(value), [])
 
-  useEffect(() => {
-    const handleHashChange = () => setPage(getCurrentRoute())
-    window.addEventListener('hashchange', handleHashChange)
-    if (!window.location.hash) window.location.hash = '#/potrosaci'
-    return () => window.removeEventListener('hashchange', handleHashChange)
-  }, [])
-
   return <div className="app-shell">
-    <Sidebar page={page} apiOnline={apiOnline} />
+    <Sidebar apiOnline={apiOnline} />
     <main className="main-area">
       <Topbar page={page} />
-      <ResourcePage key={page} resourceKey={page} onConnection={onConnection} />
+      <Routes>
+        {navigationItems.map(([resourceKey]) => <Route key={resourceKey} path={`/${resourceKey}`} element={<ResourcePage resourceKey={resourceKey} onConnection={onConnection} />} />)}
+        <Route path="*" element={<Navigate to="/potrosaci" replace />} />
+      </Routes>
     </main>
   </div>
 }
