@@ -40,7 +40,7 @@ export const resources = {
     fields: [
       ['serijskiBroj', 'Serijski broj brojila', 'text', null, true], ['datumVremeMerenja', 'Datum i vreme', 'datetime-local', null, true],
       ['potrosnjaAktivna', 'Aktivna potrošnja', 'number'], ['potrosnjaReaktivna', 'Reaktivna potrošnja', 'number'], ['snaga', 'Snaga', 'number'], ['napon', 'Napon', 'number'], ['struja', 'Struja', 'number'],
-      ['tipMerenja', 'Tip merenja', 'text'], ['tipIzvora', 'Tip izvora', 'select', enumValues.tipIzvora], ['isValidirano', 'Validirano', 'select', enumValues.daNe, true], ['komentar', 'Komentar', 'textarea'],
+      ['tipMerenja', 'Tip merenja', 'text'], ['tipIzvora', 'Tip izvora', 'select', enumValues.tipIzvora], ['isValidirano', 'Validirano', 'select', ['DA', 'NE'], true], ['komentar', 'Komentar', 'textarea'],
     ],
   },
   racuni: {

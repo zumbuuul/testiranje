@@ -22,7 +22,7 @@ function AppLayout() {
     <main className="main-area">
       <Topbar page={page} />
       <Routes>
-        {navigationItems.map(([resourceKey]) => <Route key={resourceKey} path={`/${resourceKey}`} element={<ResourcePage resourceKey={resourceKey} onConnection={onConnection} />} />)}
+        {navigationItems.map(([resourceKey]) => <Route key={resourceKey} path={`/${resourceKey}`} element={<ResourcePage key={resourceKey} resourceKey={resourceKey} onConnection={onConnection} />} />)}
         <Route path="*" element={<Navigate to="/potrosaci" replace />} />
       </Routes>
     </main>
