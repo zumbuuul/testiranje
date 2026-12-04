@@ -67,11 +67,11 @@ public sealed class RacuniApiTests : ApiTestBase
         var invalidPost = await PostAsync("/api/racuni", InvalidBill(field));
         var scenario = await CreateMeasurementWithoutBillAsync();
         var number = await CreateBillAsync(scenario.ConsumerId, scenario.MeasurementId);
-        var invalid = InvalidBill(field);
-        invalid.BrojRacuna = number;
-        invalid.PotrosacId = scenario.ConsumerId;
-        invalid.MerenjeId = scenario.MeasurementId;
-        var invalidPut = await PutAsync($"/api/racuni/{Uri.EscapeDataString(number)}", invalid);
+        var invalid = field == "number"
+            ? ValidBill(scenario.ConsumerId, scenario.MeasurementId)
+            : InvalidBill(field);
+        var putPathNumber = field == "number" ? " " : number;
+        var invalidPut = await PutAsync($"/api/racuni/{Uri.EscapeDataString(putPathNumber)}", invalid);
 
         Assert.That(invalidPost.Status, Is.EqualTo(400), $"POST field={field}: {await invalidPost.TextAsync()}");
         Assert.That(invalidPut.Status, Is.EqualTo(400), $"PUT field={field}: {await invalidPut.TextAsync()}");

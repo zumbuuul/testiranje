@@ -92,7 +92,8 @@ public sealed class BrojilaApiTests : ApiTestBase
         var serial = await CreateMeterAsync();
         var invalid = InvalidMeter(field);
         invalid.SerijskiBroj = serial;
-        var invalidPut = await PutAsync($"/api/brojila/{Uri.EscapeDataString(serial)}", invalid);
+        var putPathSerial = field == "serial" ? " " : serial;
+        var invalidPut = await PutAsync($"/api/brojila/{Uri.EscapeDataString(putPathSerial)}", invalid);
 
         Assert.That(invalidPost.Status, Is.EqualTo(400), $"POST field={field}: {await invalidPost.TextAsync()}");
         Assert.That(invalidPut.Status, Is.EqualTo(400), $"PUT field={field}: {await invalidPut.TextAsync()}");
