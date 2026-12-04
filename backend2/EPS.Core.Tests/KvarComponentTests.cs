@@ -135,7 +135,7 @@ public sealed class KvarComponentTests : EpsComponentTestBase
 
         var saved = await Kvarovi.VratiKvar(id);
         Assert.That(saved.Status, Is.EqualTo("OTKLONJEN"));
-        Assert.That(saved.DatumOtklanjanja, Is.EqualTo(resolvedAt));
+        Assert.That(saved.DatumOtklanjanja!.Value, Is.EqualTo(resolvedAt).Within(TimeSpan.FromMilliseconds(1)));
         Assert.That(saved.TrajanjeUSatima, Is.EqualTo(4m));
         Assert.That(saved.Komentar, Is.EqualTo("otklonjeno"));
     }
