@@ -128,6 +128,8 @@ namespace app.Services
                 throw new ArgumentException("Datum otklanjanja je obavezan.");
             }
 
+            ValidateTrajanje(dto.TrajanjeUSatima);
+
             using (var session = sessionFactoryProvider.OpenSession())
             using (var transaction = session.BeginTransaction())
             {
@@ -279,7 +281,12 @@ namespace app.Services
                 throw new ArgumentException("Datum otklanjanja ne moze biti pre datuma prijave.");
             }
 
-            if (dto.TrajanjeUSatima.HasValue && dto.TrajanjeUSatima.Value < 0)
+            ValidateTrajanje(dto.TrajanjeUSatima);
+        }
+
+        private static void ValidateTrajanje(decimal? trajanjeUSatima)
+        {
+            if (trajanjeUSatima < 0)
             {
                 throw new ArgumentException("Trajanje kvara ne moze biti negativno.");
             }

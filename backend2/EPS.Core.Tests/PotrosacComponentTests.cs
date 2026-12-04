@@ -33,8 +33,36 @@ public sealed class PotrosacComponentTests : EpsComponentTestBase
         var id = await AddConsumerAsync(dto);
         var saved = await Potrosaci.VratiPotrosaca(id);
 
-        Assert.That(saved.Firma!.Pib, Is.EqualTo(dto.Firma!.Pib));
-        Assert.That(saved.Firma.Naziv, Is.EqualTo(dto.Firma.Naziv));
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(saved.Tip, Is.EqualTo("FIRMA"));
+            Assert.That(saved.Firma?.Pib, Is.EqualTo(dto.Firma!.Pib));
+            Assert.That(saved.Firma?.Naziv, Is.EqualTo(dto.Firma.Naziv));
+            Assert.That(saved.Domacinstvo, Is.Null);
+        }
+    }
+
+    [TestCase("INSTITUCIJA")]
+    [TestCase("JAVNA_RASVETA")]
+    public async Task DodajPotrosaca_TipBezPodtipa_CuvaPotrosacaBezDodatnihPodataka(string tip)
+    {
+        var dto = ValidDomacinstvo();
+        dto.Tip = tip;
+        dto.Domacinstvo = null;
+        dto.Email = null!;
+        dto.Telefon = " ";
+
+        var id = await AddConsumerAsync(dto);
+        var saved = await Potrosaci.VratiPotrosaca(id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(saved.Tip, Is.EqualTo(tip));
+            Assert.That(saved.Domacinstvo, Is.Null);
+            Assert.That(saved.Firma, Is.Null);
+            Assert.That(saved.Email, Is.Null);
+            Assert.That(saved.Telefon, Is.Null);
+        }
     }
 
     [Test]
@@ -48,7 +76,7 @@ public sealed class PotrosacComponentTests : EpsComponentTestBase
     }
 
     [Test]
-    public async Task VratiPotrosaca_NepostojeciId_BacaKeyNotFoundException()
+    public void VratiPotrosaca_NepostojeciId_BacaKeyNotFoundException()
     {
         Assert.ThrowsAsync<KeyNotFoundException>(() => Potrosaci.VratiPotrosaca(long.MaxValue));
     }
@@ -69,18 +97,57 @@ public sealed class PotrosacComponentTests : EpsComponentTestBase
     }
 
     [Test]
+    public async Task IzmeniPotrosaca_Firma_MenjaNazivIPib()
+    {
+        var dto = ValidFirma();
+        dto.Id = await AddConsumerAsync(dto);
+        dto.Firma = ValidFirma().Firma;
+
+        await Potrosaci.IzmeniPotrosaca(dto);
+        var saved = await Potrosaci.VratiPotrosaca(dto.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(saved.Firma?.Naziv, Is.EqualTo(dto.Firma!.Naziv));
+            Assert.That(saved.Firma?.Pib, Is.EqualTo(dto.Firma.Pib));
+        }
+    }
+
+    [Test]
     public void DodajPotrosaca_NeispravnoPolje_BacaArgumentException([ValueSource(nameof(InvalidConsumerFields))] string field)
     {
-        var dto = InvalidConsumer(field);
+        var dto = ConsumerForInvalidField(field);
+        SetInvalidField(dto, field);
 
         Assert.ThrowsAsync<ArgumentException>(() => AddConsumerAsync(dto));
     }
 
     [Test]
-    public void IzmeniPotrosaca_NeispravnoPolje_BacaArgumentException([ValueSource(nameof(InvalidConsumerFields))] string field)
+    public async Task IzmeniPotrosaca_NeispravnoPolje_OdbijaIzmenuIZadrzavaZapis([ValueSource(nameof(InvalidConsumerFields))] string field)
     {
-        var dto = InvalidConsumer(field);
-        dto.Id = 1;
+        var dto = ConsumerForInvalidField(field);
+        dto.Id = await AddConsumerAsync(dto);
+        var originalAddress = dto.Adresa;
+        var originalComment = dto.Komentar;
+        dto.Komentar = "Komentar iz neispravne izmene";
+        SetInvalidField(dto, field);
+
+        Assert.ThrowsAsync<ArgumentException>(() => Potrosaci.IzmeniPotrosaca(dto));
+
+        var saved = await Potrosaci.VratiPotrosaca(dto.Id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(saved.Adresa, Is.EqualTo(originalAddress));
+            Assert.That(saved.Komentar, Is.EqualTo(originalComment));
+        }
+    }
+
+    [TestCase(0L)]
+    [TestCase(-1L)]
+    public void IzmeniPotrosaca_IdNijePozitivan_BacaArgumentException(long id)
+    {
+        var dto = ValidDomacinstvo();
+        dto.Id = id;
 
         Assert.ThrowsAsync<ArgumentException>(() => Potrosaci.IzmeniPotrosaca(dto));
     }
@@ -178,29 +245,50 @@ public sealed class PotrosacComponentTests : EpsComponentTestBase
             SerijskiBroj = serial,
             DatumOd = CurrentDate
         }));
+
+        Assert.That((await Potrosaci.VratiBrojilaZaPotrosaca(consumerId)).Select(x => x.SerijskiBroj), Is.EqualTo(new[] { serial }));
     }
 
     [Test]
     public async Task PoveziPotrosacaIBrojilo_NeispravanPeriod_BacaArgumentException()
     {
-        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var consumerId = await AddConsumerAsync(ValidDomacinstvo());
+        var meter = ValidBrojilo();
+        await AddMeterAsync(meter);
+        var startDate = CurrentDate;
 
         Assert.ThrowsAsync<ArgumentException>(() => Potrosaci.PoveziPotrosacaIBrojilo(new PotrosacBrojiloLinkDto
         {
             PotrosacId = consumerId,
-            SerijskiBroj = serial,
-            DatumOd = CurrentDate,
-            DatumDo = CurrentDate.AddDays(-1)
+            SerijskiBroj = meter.SerijskiBroj,
+            DatumOd = startDate,
+            DatumDo = startDate.AddDays(-1)
         }));
     }
 
     [Test]
-    public void PoveziPotrosacaIBrojilo_NepostojeciPotrosac_BacaKeyNotFoundException()
+    public async Task PoveziPotrosacaIBrojilo_NepostojeciPotrosac_BacaKeyNotFoundException()
     {
+        var meter = ValidBrojilo();
+        await AddMeterAsync(meter);
+
         Assert.ThrowsAsync<KeyNotFoundException>(() => Potrosaci.PoveziPotrosacaIBrojilo(new PotrosacBrojiloLinkDto
         {
             PotrosacId = long.MaxValue,
-            SerijskiBroj = Unique("EPS-METER"),
+            SerijskiBroj = meter.SerijskiBroj,
+            DatumOd = CurrentDate
+        }));
+    }
+
+    [Test]
+    public async Task PoveziPotrosacaIBrojilo_NepostojeceBrojilo_BacaKeyNotFoundException()
+    {
+        var consumerId = await AddConsumerAsync(ValidDomacinstvo());
+
+        Assert.ThrowsAsync<KeyNotFoundException>(() => Potrosaci.PoveziPotrosacaIBrojilo(new PotrosacBrojiloLinkDto
+        {
+            PotrosacId = consumerId,
+            SerijskiBroj = Unique("EPS-MISSING"),
             DatumOd = CurrentDate
         }));
     }
@@ -226,9 +314,33 @@ public sealed class PotrosacComponentTests : EpsComponentTestBase
     }
 
     [Test]
+    public async Task RaskiniVezuPotrosacBrojilo_GranicaDatuma_PrihvataPocetakAliOdbijaRanijiDatum()
+    {
+        var consumerId = await AddConsumerAsync(ValidDomacinstvo());
+        var meter = ValidBrojilo();
+        await AddMeterAsync(meter);
+        var startDate = meter.DatumInstalacije.AddDays(1);
+        var dto = new PotrosacBrojiloLinkDto
+        {
+            PotrosacId = consumerId,
+            SerijskiBroj = meter.SerijskiBroj,
+            DatumOd = startDate
+        };
+        await Potrosaci.PoveziPotrosacaIBrojilo(dto);
+
+        dto.DatumDo = startDate.AddDays(-1);
+        Assert.ThrowsAsync<ArgumentException>(() => Potrosaci.RaskiniVezuPotrosacBrojilo(dto));
+        Assert.That((await Potrosaci.VratiBrojilaZaPotrosaca(consumerId)).Select(x => x.SerijskiBroj), Is.EqualTo(new[] { meter.SerijskiBroj }));
+
+        dto.DatumDo = startDate;
+        await Potrosaci.RaskiniVezuPotrosacBrojilo(dto);
+        Assert.That(await Potrosaci.VratiBrojilaZaPotrosaca(consumerId), Is.Empty);
+    }
+
+    [Test]
     public async Task RaskiniVezuPotrosacBrojilo_NepostojecaVeza_BacaInvalidOperationException()
     {
-        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var (consumerId, _) = await CreateLinkedMeterAsync();
         var otherMeter = ValidBrojilo();
         await AddMeterAsync(otherMeter);
 
@@ -245,11 +357,20 @@ public sealed class PotrosacComponentTests : EpsComponentTestBase
         Assert.ThrowsAsync<ArgumentNullException>(() => Potrosaci.RaskiniVezuPotrosacBrojilo(null!));
     }
 
-    private static readonly string[] InvalidConsumerFields = ["tip", "adresa", "grad", "status", "tarifa", "domacinstvo", "ime", "prezime", "jmbg", "telefon", "email"];
+    private static readonly string[] InvalidConsumerFields =
+    [
+        "tip", "adresa", "grad", "status", "tarifa", "telefon", "email",
+        "domacinstvo", "ime", "prezime", "jmbgPrekratak", "jmbgPredug", "jmbgSadrziSlovo",
+        "firma", "nazivFirme", "pibPrekratak", "pibPredug", "pibSadrziSlovo"
+    ];
 
-    private static PotrosacSaveDto InvalidConsumer(string field)
+    private static PotrosacSaveDto ConsumerForInvalidField(string field) =>
+        field is "firma" or "nazivFirme" or "pibPrekratak" or "pibPredug" or "pibSadrziSlovo"
+            ? ValidFirma()
+            : ValidDomacinstvo();
+
+    private static void SetInvalidField(PotrosacSaveDto dto, string field)
     {
-        var dto = ValidDomacinstvo();
         switch (field)
         {
             case "tip": dto.Tip = "NEPOSTOJECI"; break;
@@ -260,10 +381,16 @@ public sealed class PotrosacComponentTests : EpsComponentTestBase
             case "domacinstvo": dto.Domacinstvo = null; break;
             case "ime": dto.Domacinstvo!.Ime = " "; break;
             case "prezime": dto.Domacinstvo!.Prezime = " "; break;
-            case "jmbg": dto.Domacinstvo!.Jmbg = "12A"; break;
+            case "jmbgPrekratak": dto.Domacinstvo!.Jmbg = "123456789012"; break;
+            case "jmbgPredug": dto.Domacinstvo!.Jmbg = "12345678901234"; break;
+            case "jmbgSadrziSlovo": dto.Domacinstvo!.Jmbg = "123456789012A"; break;
+            case "firma": dto.Firma = null; break;
+            case "nazivFirme": dto.Firma!.Naziv = " "; break;
+            case "pibPrekratak": dto.Firma!.Pib = "12345678"; break;
+            case "pibPredug": dto.Firma!.Pib = "1234567890"; break;
+            case "pibSadrziSlovo": dto.Firma!.Pib = "12345678A"; break;
             case "telefon": dto.Telefon = "12-AB"; break;
             case "email": dto.Email = "nije-email"; break;
         }
-        return dto;
     }
 }

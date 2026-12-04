@@ -62,27 +62,43 @@ public sealed class KvarComponentTests : EpsComponentTestBase
     [Test]
     public void DodajKvar_NeispravanPodatak_BacaArgumentException([ValueSource(nameof(InvalidFields))] string field)
     {
-        var dto = InvalidFault(field);
+        var dto = ValidKvar(1, Unique("EPS-METER"));
+        InvalidateFaultField(dto, field);
 
         Assert.ThrowsAsync<ArgumentException>(() => AddFaultAsync(dto));
     }
 
     [Test]
-    public void IzmeniKvar_NeispravanPodatak_BacaArgumentException([ValueSource(nameof(InvalidFields))] string field)
+    public async Task IzmeniKvar_NeispravanPodatak_BacaArgumentException([ValueSource(nameof(InvalidFields))] string field)
     {
-        var dto = InvalidFault(field);
-        dto.Id = 1;
+        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var dto = ValidKvar(consumerId, serial);
+        dto.Id = await AddFaultAsync(dto);
+        InvalidateFaultField(dto, field);
 
         Assert.ThrowsAsync<ArgumentException>(() => Kvarovi.IzmeniKvar(dto));
     }
 
-    [Test]
-    public void IzmeniKvar_NepostojeciId_BacaKeyNotFoundException()
+    [TestCase(0L)]
+    [TestCase(-1L)]
+    public void IzmeniKvar_NepozitivanId_BacaArgumentException(long id)
     {
         var dto = ValidKvar(1, Unique("EPS-METER"));
+        dto.Id = id;
+
+        var error = Assert.ThrowsAsync<ArgumentException>(() => Kvarovi.IzmeniKvar(dto));
+        Assert.That(error!.Message, Is.EqualTo("Id kvara je obavezan za izmenu."));
+    }
+
+    [Test]
+    public async Task IzmeniKvar_NepostojeciId_BacaKeyNotFoundException()
+    {
+        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var dto = ValidKvar(consumerId, serial);
         dto.Id = long.MaxValue;
 
-        Assert.ThrowsAsync<KeyNotFoundException>(() => Kvarovi.IzmeniKvar(dto));
+        var error = Assert.ThrowsAsync<KeyNotFoundException>(() => Kvarovi.IzmeniKvar(dto));
+        Assert.That(error!.Message, Is.EqualTo("Kvar nije pronadjen."));
     }
 
     [Test]
@@ -119,6 +135,39 @@ public sealed class KvarComponentTests : EpsComponentTestBase
     }
 
     [Test]
+    public async Task IzmeniKvar_NepovezaniPotrosac_OdbijaIzmenuIKvarOstajeIsti()
+    {
+        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var dto = ValidKvar(consumerId, serial);
+        dto.Id = await AddFaultAsync(dto);
+        dto.PotrosacId = await AddConsumerAsync(ValidDomacinstvo());
+
+        await AssertRejectedFaultEdit<InvalidOperationException>(dto, "Potrosac nije povezan sa izabranim brojilom.");
+    }
+
+    [Test]
+    public async Task IzmeniKvar_NepostojeceBrojilo_OdbijaIzmenuIKvarOstajeIsti()
+    {
+        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var dto = ValidKvar(consumerId, serial);
+        dto.Id = await AddFaultAsync(dto);
+        dto.SerijskiBroj = Unique("EPS-MISSING");
+
+        await AssertRejectedFaultEdit<KeyNotFoundException>(dto, "Brojilo nije pronadjeno.");
+    }
+
+    [Test]
+    public async Task IzmeniKvar_NepostojeciPotrosac_OdbijaIzmenuIKvarOstajeIsti()
+    {
+        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var dto = ValidKvar(consumerId, serial);
+        dto.Id = await AddFaultAsync(dto);
+        dto.PotrosacId = long.MaxValue;
+
+        await AssertRejectedFaultEdit<KeyNotFoundException>(dto, "Potrosac nije pronadjen.");
+    }
+
+    [Test]
     public async Task OtkloniKvar_PodaciSaDatumomPostavljajuTrajanjeIKomentar()
     {
         var (consumerId, serial) = await CreateLinkedMeterAsync();
@@ -140,6 +189,55 @@ public sealed class KvarComponentTests : EpsComponentTestBase
         Assert.That(saved.Komentar, Is.EqualTo("otklonjeno"));
     }
 
+    [TestCase(0)]
+    [TestCase(2)]
+    public async Task OtkloniKvar_ZadatoTrajanje_UpisujeZadatuVrednost(int trajanje)
+    {
+        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var dto = ValidKvar(consumerId, serial);
+        var id = await AddFaultAsync(dto);
+
+        await Kvarovi.OtkloniKvar(new OtkloniKvarDto
+        {
+            KvarId = id,
+            DatumOtklanjanja = dto.DatumPrijave.AddHours(4),
+            TrajanjeUSatima = trajanje
+        });
+
+        var saved = await Kvarovi.VratiKvar(id);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(saved.Status, Is.EqualTo("OTKLONJEN"));
+            Assert.That(saved.TrajanjeUSatima, Is.EqualTo((decimal)trajanje));
+        }
+    }
+
+    [Test]
+    public async Task OtkloniKvar_SamoId_UpisujeTrenutniDatumIIzracunatoTrajanje()
+    {
+        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var dto = ValidKvar(consumerId, serial);
+        dto.DatumPrijave = DateTime.Now.AddHours(-3);
+        var id = await AddFaultAsync(dto);
+
+        var before = DateTime.Now;
+        await Kvarovi.OtkloniKvar(id);
+        var after = DateTime.Now;
+
+        var saved = await Kvarovi.VratiKvar(id);
+        Assert.That(saved.DatumOtklanjanja, Is.Not.Null);
+        var resolvedAt = saved.DatumOtklanjanja.GetValueOrDefault();
+        var elapsedHours = (decimal)(resolvedAt - saved.DatumPrijave).TotalHours;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(saved.Status, Is.EqualTo("OTKLONJEN"));
+            Assert.That(resolvedAt, Is.InRange(before.AddMilliseconds(-1), after));
+            Assert.That(saved.TrajanjeUSatima, Is.EqualTo(elapsedHours).Within(0.0050001m));
+            Assert.That(saved.Komentar, Is.EqualTo(dto.Komentar));
+        }
+    }
+
     [Test]
     public async Task OtkloniKvar_PrazniKomentarZadrzavaPostojeciKomentar()
     {
@@ -157,12 +255,14 @@ public sealed class KvarComponentTests : EpsComponentTestBase
         Assert.That((await Kvarovi.VratiKvar(id)).Komentar, Is.EqualTo(dto.Komentar));
     }
 
-    [Test]
-    public void OtkloniKvar_NeispravanPodatak_BacaArgumentException([ValueSource(nameof(InvalidResolveFields))] string field)
+    [TestCase(0L)]
+    [TestCase(-1L)]
+    public void OtkloniKvar_NepozitivanId_BacaArgumentException(long id)
     {
-        var dto = InvalidResolve(field);
+        var dto = new OtkloniKvarDto { KvarId = id, DatumOtklanjanja = CurrentTimestamp };
 
-        Assert.ThrowsAsync<ArgumentException>(() => Kvarovi.OtkloniKvar(dto));
+        var error = Assert.ThrowsAsync<ArgumentException>(() => Kvarovi.OtkloniKvar(dto));
+        Assert.That(error!.Message, Is.EqualTo("Id kvara je obavezan."));
     }
 
     [Test]
@@ -172,23 +272,55 @@ public sealed class KvarComponentTests : EpsComponentTestBase
     }
 
     [Test]
-    public async Task OtkloniKvar_NepostojeciId_BacaKeyNotFoundException()
+    public void OtkloniKvar_SamoNepostojeciId_BacaKeyNotFoundException()
     {
         Assert.ThrowsAsync<KeyNotFoundException>(() => Kvarovi.OtkloniKvar(long.MaxValue));
     }
 
     [Test]
-    public async Task OtkloniKvar_DatumPrePrijave_BacaArgumentException()
+    public void OtkloniKvar_PodaciZaNepostojeciId_BacaKeyNotFoundException()
+    {
+        var dto = new OtkloniKvarDto { KvarId = long.MaxValue, DatumOtklanjanja = CurrentTimestamp };
+
+        Assert.ThrowsAsync<KeyNotFoundException>(() => Kvarovi.OtkloniKvar(dto));
+    }
+
+    [Test]
+    public async Task OtkloniKvar_NedostajeDatum_OdbijaIzmenuIKvarOstajeIsti()
+    {
+        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var id = await AddFaultAsync(ValidKvar(consumerId, serial));
+
+        await AssertRejectedFaultResolution(new OtkloniKvarDto { KvarId = id }, "Datum otklanjanja je obavezan.");
+    }
+
+    [Test]
+    public async Task OtkloniKvar_DatumPrePrijave_OdbijaIzmenuIKvarOstajeIsti()
     {
         var (consumerId, serial) = await CreateLinkedMeterAsync();
         var dto = ValidKvar(consumerId, serial);
-        dto.Id = await AddFaultAsync(dto);
+        var id = await AddFaultAsync(dto);
 
-        Assert.ThrowsAsync<ArgumentException>(() => Kvarovi.OtkloniKvar(new OtkloniKvarDto
+        await AssertRejectedFaultResolution(new OtkloniKvarDto
         {
-            KvarId = dto.Id,
+            KvarId = id,
             DatumOtklanjanja = dto.DatumPrijave.AddMinutes(-1)
-        }));
+        }, "Datum otklanjanja ne moze biti pre datuma prijave.");
+    }
+
+    [Test]
+    public async Task OtkloniKvar_NegativnoTrajanje_OdbijaIzmenuIKvarOstajeIsti()
+    {
+        var (consumerId, serial) = await CreateLinkedMeterAsync();
+        var dto = ValidKvar(consumerId, serial);
+        var id = await AddFaultAsync(dto);
+
+        await AssertRejectedFaultResolution(new OtkloniKvarDto
+        {
+            KvarId = id,
+            DatumOtklanjanja = dto.DatumPrijave.AddHours(1),
+            TrajanjeUSatima = -1m
+        }, "Trajanje kvara ne moze biti negativno.");
     }
 
     [Test]
@@ -209,11 +341,45 @@ public sealed class KvarComponentTests : EpsComponentTestBase
     }
 
     private static readonly string[] InvalidFields = ["serial", "consumer", "date", "type", "status", "priority", "resolutionDate", "duration"];
-    private static readonly string[] InvalidResolveFields = ["id", "date"];
 
-    private static KvarSaveDto InvalidFault(string field)
+    private async Task AssertRejectedFaultEdit<TException>(KvarSaveDto dto, string message)
+        where TException : Exception
     {
-        var dto = ValidKvar(1, Unique("EPS-METER"));
+        var before = await Kvarovi.VratiKvar(dto.Id);
+        dto.OpisProblema = "Odbijena izmena";
+
+        var error = Assert.ThrowsAsync<TException>(() => Kvarovi.IzmeniKvar(dto));
+        var after = await Kvarovi.VratiKvar(dto.Id);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Is.EqualTo(message));
+            Assert.That(after.SerijskiBroj, Is.EqualTo(before.SerijskiBroj));
+            Assert.That(after.PotrosacId, Is.EqualTo(before.PotrosacId));
+            Assert.That(after.OpisProblema, Is.EqualTo(before.OpisProblema));
+        }
+    }
+
+    private async Task AssertRejectedFaultResolution(OtkloniKvarDto dto, string message)
+    {
+        var before = await Kvarovi.VratiKvar(dto.KvarId);
+        dto.Komentar = "Odbijeno otklanjanje";
+
+        var error = Assert.ThrowsAsync<ArgumentException>(() => Kvarovi.OtkloniKvar(dto));
+        var after = await Kvarovi.VratiKvar(dto.KvarId);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(error!.Message, Is.EqualTo(message));
+            Assert.That(after.Status, Is.EqualTo(before.Status));
+            Assert.That(after.DatumOtklanjanja, Is.EqualTo(before.DatumOtklanjanja));
+            Assert.That(after.TrajanjeUSatima, Is.EqualTo(before.TrajanjeUSatima));
+            Assert.That(after.Komentar, Is.EqualTo(before.Komentar));
+        }
+    }
+
+    private static void InvalidateFaultField(KvarSaveDto dto, string field)
+    {
         switch (field)
         {
             case "serial": dto.SerijskiBroj = " "; break;
@@ -225,12 +391,5 @@ public sealed class KvarComponentTests : EpsComponentTestBase
             case "resolutionDate": dto.DatumOtklanjanja = dto.DatumPrijave.AddDays(-1); break;
             case "duration": dto.TrajanjeUSatima = -1; break;
         }
-        return dto;
     }
-
-    private static OtkloniKvarDto InvalidResolve(string field) => new()
-    {
-        KvarId = field == "id" ? 0 : 1,
-        DatumOtklanjanja = field == "date" ? default : CurrentTimestamp
-    };
 }

@@ -49,6 +49,12 @@ public abstract class EpsComponentTestBase
     [TearDown]
     public async Task DeleteCreatedRecords()
     {
+        if (_billNumbers.Count == 0 && _faultIds.Count == 0 && _measurementIds.Count == 0 &&
+            _consumerIds.Count == 0 && _meterSerials.Count == 0 && _stateIds.Count == 0)
+        {
+            return;
+        }
+
         using var session = _sessionFactoryProvider.OpenSession();
         using var transaction = session.BeginTransaction();
 
@@ -64,6 +70,7 @@ public abstract class EpsComponentTestBase
 
         foreach (var measurementId in _measurementIds)
         {
+            await DeleteByValueAsync(session, "DELETE FROM racun WHERE merenje_id = :value", measurementId);
             await DeleteByValueAsync(session, "DELETE FROM merenje WHERE id = :value", measurementId);
         }
 
@@ -248,13 +255,6 @@ public abstract class EpsComponentTestBase
     {
         var id = await Merenja.DodajMerenje(dto);
         _measurementIds.Add(id);
-
-        var bill = await Racuni.VratiRacunZaMerenje(id);
-        if (bill is not null)
-        {
-            _billNumbers.Add(bill.BrojRacuna);
-        }
-
         return id;
     }
 
@@ -279,16 +279,17 @@ public abstract class EpsComponentTestBase
         return number;
     }
 
-    protected async Task<(long ConsumerId, string MeterSerial)> CreateLinkedMeterAsync()
+    protected async Task<(long ConsumerId, string MeterSerial)> CreateLinkedMeterAsync(DateTime? linkedFrom = null)
     {
         var consumerId = await AddConsumerAsync(ValidDomacinstvo());
         var meter = ValidBrojilo();
+        meter.DatumInstalacije = linkedFrom?.AddDays(-20) ?? meter.DatumInstalacije;
         await AddMeterAsync(meter);
         await Potrosaci.PoveziPotrosacaIBrojilo(new PotrosacBrojiloLinkDto
         {
             PotrosacId = consumerId,
             SerijskiBroj = meter.SerijskiBroj,
-            DatumOd = CurrentDate.AddDays(-10)
+            DatumOd = linkedFrom ?? CurrentDate.AddDays(-10)
         });
         return (consumerId, meter.SerijskiBroj);
     }
@@ -298,6 +299,7 @@ public abstract class EpsComponentTestBase
         var (consumerId, meterSerial) = await CreateLinkedMeterAsync();
         var measurementId = await AddMeasurementAsync(ValidMerenje(meterSerial));
         var generatedBill = await Racuni.VratiRacunZaMerenje(measurementId);
+        Assert.That(generatedBill, Is.Not.Null, "Za kreirano merenje treba da postoji automatski račun.");
         return (consumerId, meterSerial, measurementId, generatedBill.BrojRacuna);
     }
 
